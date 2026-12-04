@@ -576,6 +576,7 @@ let currentPage = 'dashboard';
 let clientListPage = 1;
 let clientSearchQuery = '';
 let clientStatusFilterValue = '';
+let clientTypeFilterValue = '';
 const CLIENT_PAGE_SIZE = 10;
 let editingCtx = null; // {type, id, ...extra}
 let calendarMonth = new Date();
@@ -1728,6 +1729,11 @@ function renderClients(){
         ${CLIENT_STATUSES.map(s=>`<option ${clientStatusFilterValue===s?'selected':''}>${s}</option>`).join('')}
         <option value="__uncategorized__" ${clientStatusFilterValue==='__uncategorized__'?'selected':''}>未分類</option>
       </select>
+      <select class="filter-select" id="clientTypeFilter">
+        <option value="">全部客戶類型</option>
+        ${CLIENT_TYPES.map(t=>`<option ${clientTypeFilterValue===t?'selected':''}>${t}</option>`).join('')}
+        <option value="__uncategorized__" ${clientTypeFilterValue==='__uncategorized__'?'selected':''}>未分類</option>
+      </select>
     </div>
     <div class="section-block" id="duplicateReportBlock" style="display:none; margin-bottom:16px;">
       <div class="section-block-body" id="duplicateReportBody" style="padding:14px 16px;"></div>
@@ -1770,6 +1776,7 @@ function renderClients(){
   document.getElementById('addClientBtn').onclick = ()=>openClientModal();
   document.getElementById('checkDuplicatesBtn').onclick = ()=>runDuplicateClientCheck();
   document.getElementById('clientSearch').oninput = (e)=>{ clientSearchQuery = e.target.value; clientListPage = 1; drawClientTable(); };
+  document.getElementById('clientTypeFilter').onchange = (e)=>{ clientTypeFilterValue = e.target.value; clientListPage = 1; drawClientTable(); };
   document.getElementById('clientStatusFilter').onchange = (e)=>{ clientStatusFilterValue = e.target.value; clientListPage = 1; drawClientTable(); };
   ['clientNeedsFilterRentBuy','clientNeedsFilterCounty','clientNeedsFilterType','clientNeedsFilterRooms','clientNeedsFilterParking'].forEach(id=>{
     document.getElementById(id).onchange = ()=>{ clientListPage = 1; drawClientTable(); };
@@ -1815,6 +1822,7 @@ function getClientLastServiceTime(c){
 function drawClientTable(){
   const q = (document.getElementById('clientSearch').value||'').toLowerCase();
   const st = document.getElementById('clientStatusFilter').value;
+  const typeFilter = document.getElementById('clientTypeFilter').value;
   const needsRentBuyEl = document.getElementById('clientNeedsFilterRentBuy');
   const needsCountyEl = document.getElementById('clientNeedsFilterCounty');
   const needsTypeEl = document.getElementById('clientNeedsFilterType');
@@ -1831,13 +1839,14 @@ function drawClientTable(){
     if(c.isDutyRosterClient) return false;
     const matchQ = !q || clientSearchText(c).includes(q);
     const matchSt = !st || (st==='__uncategorized__' ? getClientStatuses(c).length===0 : getClientStatuses(c).includes(st));
+    const matchClientType = !typeFilter || (typeFilter==='__uncategorized__' ? getClientTypes(c).length===0 : getClientTypes(c).includes(typeFilter));
     const profiles = getClientNeedsProfiles(c);
     const matchRentBuy = !needsRentBuy || profiles.some(p=>(p.needsRentOrBuy||[]).includes(needsRentBuy));
     const matchCounty = !needsCounty || profiles.some(p=>(p.needsRegions||[]).some(r=>r.startsWith(needsCounty)));
     const matchType = !needsType || profiles.some(p=>(p.needsPropertyTypes||[]).includes(needsType));
     const matchRooms = !needsRooms || profiles.some(p=>p.needsRoomsMin===needsRooms || p.needsRoomsMax===needsRooms);
     const matchParking = !needsParking || profiles.some(p=>p.needsParking===needsParking);
-    return matchQ && matchSt && matchRentBuy && matchCounty && matchType && matchRooms && matchParking;
+    return matchQ && matchSt && matchClientType && matchRentBuy && matchCounty && matchType && matchRooms && matchParking;
   });
   list.sort((a,b)=>(b.fileDate||'').localeCompare(a.fileDate||''));
   const countLabel = document.getElementById('clientCountLabel');  const realClientCount = DATA.clients.filter(c=>!c.isDutyRosterClient).length;
@@ -4500,7 +4509,7 @@ function drawDealTable(){
 
   if(list.length===0){ wrap.innerHTML = '<div class="empty-state">還沒有成交紀錄</div>'; return; }
   wrap.innerHTML = `<table><thead><tr>
-    <th>序號</th><th>案件</th><th>客戶</th><th>物件地址</th><th>成交金額(萬)</th><th>實際業績</th><th>尚未領</th><th>成交日</th><th></th>
+    <th>序號</th><th>案件</th><th>客戶</th><th>物件地址</th><th>成交金額(萬)</th><th>實際業績</th><th>應領金額</th><th>尚未領</th><th>成交日</th><th></th>
   </tr></thead><tbody>
     ${list.map(d=>{
       const actualPerformance = dealActualPerformance(d);
@@ -4512,6 +4521,7 @@ function drawDealTable(){
       <td>${esc(d.propertyAddress||'—')}</td>
       <td>${d.amount?Number(d.amount).toLocaleString():'—'}</td>
       <td>$${actualPerformance.toLocaleString()}</td>
+      <td>${(d.dealType||'售')==='解約' ? '—' : '$'+dealExpectedCollection(actualPerformance, d.dealType).toLocaleString()}</td>
       <td style="${unpaid>0?'color:var(--brick); font-weight:700;':''}">${(d.dealType||'售')==='解約' ? '—' : '$'+unpaid.toLocaleString()}</td>
       <td>${esc(d.closedDate||'—')}</td>
       <td onclick="event.stopPropagation()"><div class="row-actions">
@@ -5741,7 +5751,6 @@ const PT_SIGNOFF = `★★★★★★★★★★★★★★★★★★
 let ptDraftEl, ptPreviewEl, ptGenStatusEl, ptCopyStatusEl, ptGenBtnEl, ptFieldEls;
 let ptGroups = [];
 let ptPostedGroupIds = new Set();
-let ptCurrentPhotos = [];
 
 function renderPostTool(){
   const main = document.getElementById('main');
@@ -5883,12 +5892,6 @@ function renderPostTool(){
           <div class="pt-status" id="ptCoverPromptStatus"></div>
         </div>
 
-        <div class="pt-step" id="ptPhotoStep" style="display:none;">
-          <div class="pt-step-label">抓到的照片，點右上角 ✕ 可移除（最後一張是固定附加的名片）</div>
-          <div class="pt-photo-grid" id="ptPhotoGrid"></div>
-          <div id="ptPhotoDownloadWrap"></div>
-        </div>
-
         <div class="pt-step">
           <div class="pt-step-label"><span class="pt-step-num">4</span>確認可以 → 發社團</div>
           <div class="pt-row-buttons">
@@ -5937,7 +5940,6 @@ function ptInit(){
     desc: document.getElementById('ptFDesc'),
   };
   ptDraftEl.addEventListener('input', ptUpdatePreview);
-  ptCurrentPhotos = [];
   ptLoadGroups();
 }
 
@@ -6283,71 +6285,6 @@ function ptFillFields(f){
   ptRenderAddressMapBtn();
 }
 
-function ptExtractImageUrls(rawText){
-  const urls = new Set();
-  for(const m of rawText.matchAll(/!\[[^\]]*\]\((https?:\/\/[^\s\)]+)\)/g)){
-    urls.add(m[1]);
-  }
-  for(const m of rawText.matchAll(/https?:\/\/[^\s"'<>\)]+?\.(?:jpg|jpeg|png|webp|gif|jfif)(?:\?[^\s"'<>\)]*)?/gi)){
-    urls.add(m[0]);
-  }
-  for(const m of rawText.matchAll(/(?:src|data-src|data-original|data-lazy)\s*=\s*["'](https?:\/\/[^\s"']+?\.(?:jpg|jpeg|png|webp|gif|jfif)(?:\?[^\s"']*)?)["']/gi)){
-    urls.add(m[1]);
-  }
-  return [...urls]
-    .filter(u => !/logo|icon|sprite|avatar|favicon/i.test(u))
-    .slice(0, 24);
-}
-
-function ptRenderPhotoGrid(photos){
-  ptCurrentPhotos = photos;
-  const step = document.getElementById('ptPhotoStep');
-  const grid = document.getElementById('ptPhotoGrid');
-
-  step.style.display = 'block';
-  grid.innerHTML = photos.map((url, i) => `
-    <div class="pt-photo-thumb" id="pt-photo-${i}">
-      <img src="${url}" loading="lazy" onclick="window.open('${url}','_blank')" onerror="this.closest('.pt-photo-thumb').remove()">
-      <button class="pt-remove-btn" onclick="ptRemovePhoto(${i})">✕</button>
-    </div>
-  ` ).join('') + `
-    <div class="pt-photo-thumb" title="固定附加的名片">
-      <img src="${PT_FIXED_POSTER_DATAURL}" onclick="openDataUrlInNewTab('${PT_FIXED_POSTER_DATAURL}')">
-    </div>
-  `;
-  const dlWrap = document.getElementById('ptPhotoDownloadWrap');
-  if(dlWrap) dlWrap.innerHTML = `<button type="button" class="pt-btn-outline" style="margin-top:8px;" onclick="ptDownloadAllPhotos()">⬇ 全部下載(含名片,共${photos.length+1}張)</button>`;
-}
-
-function ptRemovePhoto(i){
-  const el = document.getElementById('pt-photo-' + i);
-  if(el) el.remove();
-}
-
-function ptDownloadAllPhotos(){
-  const photos = ptCurrentPhotos || [];
-  photos.forEach((url, idx)=>{
-    setTimeout(()=>{
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `物件照片_${idx+1}.jpg`;
-      a.target = '_blank';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    }, idx*250);
-  });
-  setTimeout(()=>{
-    const a = document.createElement('a');
-    a.href = PT_FIXED_POSTER_DATAURL;
-    a.download = '房產好夥伴雅慈_名片.jpg';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  }, photos.length*250 + 200);
-  showToast('開始下載,部分照片可能會在新分頁開啟,請手動長按/右鍵儲存');
-}
-
 async function ptFetchReadablePageText(url){
   const readerUrl = 'https://r.jina.ai/' + url;
   const res = await fetch(readerUrl);
@@ -6486,10 +6423,7 @@ async function ptGenerateDraft(){
     return;
   }
 
-  ptGenStatusEl.innerHTML = '<span class="pt-spinner"></span>網頁已讀取，正在擷取照片與欄位...';
-
-  const photos = ptExtractImageUrls(rawText);
-  ptRenderPhotoGrid(photos);
+  ptGenStatusEl.innerHTML = '<span class="pt-spinner"></span>網頁已讀取，正在擷取欄位...';
 
   let fields;
   let usedAI = true;
