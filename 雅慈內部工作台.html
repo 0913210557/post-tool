@@ -7084,7 +7084,7 @@ function drawCalendar(){
   const events = {};
   DATA.clients.forEach(c=>{
     (c.serviceLogs||[]).forEach(l=>{
-      if(!l.date) return;
+      if(!l.date || l.type==='反開發追蹤') return;
       if(!events[l.date]) events[l.date] = [];
       events[l.date].push({clientId:c.id, logId:l.id, clientName:c.name, time:l.time||'', note:l.note||'', type:l.type||'', completed:!!l.completed});
     });
@@ -7518,7 +7518,7 @@ function openDayAgenda(dateStr){
   const events = [];
   DATA.clients.forEach(c=>{
     (c.serviceLogs||[]).forEach(l=>{
-      if(l.date === dateStr) events.push({clientId:c.id, logId:l.id, clientName:c.name, isDutyRosterClient:!!c.isDutyRosterClient, time:l.time||'', note:l.note||'', type:l.type||'', completed:!!l.completed, addresses:logItemAddresses(l), relatedListingId:l.relatedListingId||''});
+      if(l.date === dateStr && l.type!=='反開發追蹤') events.push({clientId:c.id, logId:l.id, clientName:c.name, isDutyRosterClient:!!c.isDutyRosterClient, time:l.time||'', note:l.note||'', type:l.type||'', completed:!!l.completed, addresses:logItemAddresses(l), relatedListingId:l.relatedListingId||''});
     });
   });
   events.sort((a,b)=>(a.time||'').localeCompare(b.time||''));
@@ -7564,7 +7564,7 @@ async function dayAgendaBulkMoveIncomplete(dateStr){
   let moved = 0;
   DATA.clients.forEach(c=>{
     (c.serviceLogs||[]).forEach(l=>{
-      if(l.date === dateStr && !l.completed){
+      if(l.date === dateStr && !l.completed && l.type!=='反開發追蹤'){
         l.date = newDate;
         touchedClientIds.add(c.id);
         moved++;
