@@ -2588,10 +2588,10 @@ async function openClientModal(id){
 
     <div class="client-tab-basic">
     <div class="field"><label>備註</label><textarea id="f_notes">${esc(item.notes)}</textarea></div>
+    <div class="field"><label>可看屋時間</label><input type="text" id="f_viewingAvailability" value="${esc(item.viewingAvailability||'')}" placeholder="例如:平日晚上7點後、週六全天"></div>
 
     <div class="field field-divider" id="serviceLogSection">
       <div class="field-sub-title">服務紀錄</div>
-      <div class="field" style="margin-bottom:10px;"><label>可看屋時間</label><input type="text" id="f_viewingAvailability" value="${esc(item.viewingAvailability||'')}" placeholder="例如:平日晚上7點後、週六全天"></div>
       <div class="log-add-row" style="flex-wrap:wrap;">
         <input type="date" id="logDate" value="${new Date().toISOString().slice(0,10)}">
         ${timePickerHTML('logTime', '21:00')}
@@ -4195,6 +4195,7 @@ async function viewClientModal(id){
       ${p.clientNeeds ? viewInfoRow('需求備註', esc(p.clientNeeds).replace(/\n/g,'<br>')) : ''}
     `).join('')}
     ${viewInfoRow('備註', item.notes ? esc(item.notes).replace(/\n/g,'<br>') : '')}
+    ${viewInfoRow('可看屋時間', item.viewingAvailability ? esc(item.viewingAvailability) : '')}
     ${cardsHtml ? viewInfoRow('賀卡紀錄', cardsHtml) : ''}
 
     <div class="field-sub-title" style="margin-top:16px;">其他附件</div>
@@ -4204,7 +4205,6 @@ async function viewClientModal(id){
     ${recordsHtml}
 
     <div class="field-sub-title" style="margin-top:16px;">服務紀錄</div>
-    ${item.viewingAvailability ? viewInfoRow('可看屋時間', esc(item.viewingAvailability)) : ''}
     ${logsHtml}
   `;
 }
